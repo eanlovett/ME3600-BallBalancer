@@ -3,6 +3,7 @@ function [out, gains, dashboard] = launch_ball_balancer(gains, scenario)
 % Keep this file beside ball_balancer_simscape.slx. No installation is needed.
 % Run:  launch_ball_balancer
 % First choose static, circle, or diagonal; then enter gains and initial state.
+% New interactive experiments start with Kp = Ki = Kd = 0.
 % The model runs in the background; only prompts and the dashboard are shown.
 % The dashboard includes editable shared gains and Run again for repeated trials.
 % app.results() returns the latest trial; the original out remains a snapshot.
@@ -97,6 +98,7 @@ if ws.getVariable('studentPromptEnabled') && ~strcmp(get_param(mdl,'SimulationSt
   'InitialValue',mode,'ListSize',[320 95],'Name','Choose simulation goal');
  if ~ok,error('BallBalancer:Cancelled','Simulation cancelled; no settings were applied.');end
  mode=selection;
+ g=zeros(1,3); % Fresh experiments start untuned; dashboard reruns retain edits.
  answer=askNumbers({'Shared Kp (rad/m)','Shared Ki (rad/(m*s))','Shared Kd (rad*s/m)'}, ...
   'Shared X/Y PID gains',g);
  g=reshape(answer,1,3);
