@@ -3,7 +3,9 @@ function [out, gains, dashboard] = launch_ball_balancer(gains, scenario)
 % Keep this file beside ball_balancer_simscape.slx. No installation is needed.
 % Run:  launch_ball_balancer
 % First choose static, circle, or diagonal; then enter gains and initial state.
-% The simulation opens a dashboard with shared animation/plot playback controls.
+% The model runs in the background; only prompts and the dashboard are shown.
+% The dashboard includes editable shared gains and Run again for repeated trials.
+% app.results() returns the latest trial; the original out remains a snapshot.
 %
 % Optional: [out,gains,app] = launch_ball_balancer([0.39 0.098 0.435]);
 % Replay:   [~,~,app] = launch_ball_balancer('replay',out);
@@ -11,12 +13,16 @@ function [out, gains, dashboard] = launch_ball_balancer(gains, scenario)
 % Amplitude and Period; Initial = [x y clearance vx vy vz].
 % GoalMode: 1=static, 2=circle, 3=diagonal. Amplitude is radius or per-axis
 % half-span. Period is a full cycle in seconds. The fixed step is 0.01 s.
-% All supporting runtime functions are included below in this same file.
+% Motor voltages latch off within one 0.01 s step after ball world Z < 0.
+% A new trial resets this cutoff. All runtime functions are included below.
+makeDashboard=true;
 if nargin>0 && (ischar(gains)||isstring(gains))
  action=char(gains);
  switch action
   case 'setup'
    ball_balancer_student_setup(scenario);out=[];gains=[];dashboard=[];return
+  case 'rerun'
+   makeDashboard=false;gains=scenario.Gains;
   case 'replay'
    out=scenario;gains=out.runScenario.Gains;dashboard=ball_balancer_dashboard(out);return
   otherwise
@@ -39,7 +45,7 @@ Simulink.fileGenControl('set','CacheFolder',fullfile(tempdir,'BallBalancerCache'
  'CodeGenFolder',fullfile(tempdir,'BallBalancerCode'),'createDir',true);
 load_system(mdl);set_param(mdl,'InitFcn','launch_ball_balancer(''setup'',bdroot);');ws=get_param(mdl,'ModelWorkspace');
 assert(ws.hasVariable('studentGoalMode'),'BallBalancer:ModelVersion','Use the model supplied beside this launcher.');
-open_system(mdl);
+% Keep the model loaded without opening a Simulink diagram window.
 scope=get_param([mdl '/Live actuator and error graphs/Actuator commands and position error'],'ScopeConfiguration');
 oldOpen=scope.OpenAtSimulationStart;scope.OpenAtSimulationStart=false;
 scopeCleanup=onCleanup(@()restoreScope(scope,oldOpen)); %#ok<NASGU>
@@ -52,6 +58,7 @@ else
  in=Simulink.SimulationInput(mdl);
 end
 in=in.setModelParameter('EnablePacing','off','SimMechanicsOpenEditorOnUpdate','off');
+if nargin>1&&isfield(scenario,'Duration'),in=in.setModelParameter('StopTime',num2str(scenario.Duration,17));end
 try
  if nargin>1,out=simulate_ball_balancer(gains,in,scenario);elseif nargin>0,out=simulate_ball_balancer(gains,in);else,out=sim(in);end
 catch exception
@@ -65,8 +72,8 @@ if nargin==0
  out.runScenario=struct('Gains',gains,'Goal',ws.getVariable('studentGoal'),'Initial',ws.getVariable('studentInitial'), ...
   'GoalMode',ws.getVariable('studentGoalMode'),'Amplitude',ws.getVariable('studentGoalAmplitude'),'Period',ws.getVariable('studentGoalPeriod'));
 end
-dashboard=ball_balancer_dashboard(out);
-fprintf('Use Play or drag the time slider in the unified dashboard.\n');
+if makeDashboard,dashboard=ball_balancer_dashboard(out);else,dashboard=[];end
+fprintf('Use Start in the dashboard. Edit gains or reference, then choose Run again.\n');
 end
 
 function restoreScope(scope,value)
@@ -195,7 +202,7 @@ t0=out.ballX.Time(1);tf=out.ballX.Time(end);assert(tf>t0,'A completed simulation
 scenario=out.runScenario;
 if ~isfield(scenario,'GoalMode'),scenario.GoalMode=1;scenario.Amplitude=0;scenario.Period=20;end
 modes={'Static position','Circle','Diagonal'};modeName=modes{scenario.GoalMode};
-clockTime=t0;anchorTime=t0;speed=1;playing=false;wall=tic;
+clockTime=t0;anchorTime=t0;playing=false;wall=tic;
 bg=[.94 .95 .97];ink=[.13 .18 .24];blue=[.05 .36 .78];orange=[.93 .36 .08];
 f=figure('Name','Ball balancer | Simscape results dashboard','NumberTitle','off', ...
  'Color',bg,'Position',[70 70 1400 800],'MenuBar','none','ToolBar','none','CloseRequestFcn',@closeApp);
@@ -203,7 +210,7 @@ uicontrol(f,'Style','text','String','BALL BALANCER  /  SIMULATION REPLAY','Units
  'Position',[.035 .937 .93 .04],'BackgroundColor',bg,'ForegroundColor',ink,'FontSize',18,'FontWeight','bold','HorizontalAlignment','left');
 summary=sprintf('Shared PID: Kp %.4g   Ki %.4g   Kd %.4g     |     Goal: X %.1f mm, Y %.1f mm',scenario.Gains,1000*scenario.Goal);
 summary=[modeName '  |  ' summary];
-uicontrol(f,'Style','text','String',summary,'Units','normalized','Position',[.035 .897 .93 .03], ...
+summaryLabel=uicontrol(f,'Style','text','String',summary,'Units','normalized','Position',[.035 .897 .93 .03], ...
  'BackgroundColor',bg,'ForegroundColor',ink,'FontSize',11,'HorizontalAlignment','left');
 scene=axes(f,'Position',[.035 .23 .51 .63],'Color',[.88 .88 .88]);hold(scene,'on');
 L=.275;h=.004;v=[-L/2 -L/2 -h;L/2 -L/2 -h;L/2 L/2 -h;-L/2 L/2 -h; ...
@@ -213,39 +220,141 @@ plate=patch(scene,'Vertices',v,'Faces',faces,'FaceColor',[1 1 1],'EdgeColor',[.7
 [sx,sy,sz]=sphere(36);ball=surf(scene,.02*sx,.02*sy,.02*sz,'FaceColor',[1 .35 .025], ...
  'EdgeColor','none','FaceLighting','gouraud','AmbientStrength',.55,'SpecularStrength',.15);
 pathTime=linspace(0,scenario.Period,180);pathXY=ball_balancer_goal(pathTime,scenario);
-goalPath=plot3(scene,nan,nan,nan,'--','Color',[.25 .55 .85],'LineWidth',1,'HandleVisibility','off');
+goalPath=plot3(scene,nan,nan,nan,'--','Color',[.25 .55 .85],'LineWidth',1,'HandleVisibility','off','Tag','DesiredPath');
 goal=plot3(scene,0,0,0,'+','Color',blue,'MarkerSize',13,'LineWidth',2);
 axis(scene,'equal');xlim(scene,[-.20 .20]);ylim(scene,[-.20 .20]);zlim(scene,[.10 .40]);
 view(scene,[39 27]);camproj(scene,'orthographic');camlight(scene,'headlight');
 xlabel(scene,'World X (m)');ylabel(scene,'World Y (m)');zlabel(scene,'World Z (m)');grid(scene,'on');
-title(scene,'Recorded physical motion','Color',ink);
 axV=axes(f,'Position',[.625 .595 .345 .255]);
-plot(axV,out.actuatorVoltages.Time,squeeze(out.actuatorVoltages.Data),'LineWidth',1.1);stylePlot(axV,'Applied motor voltages','Voltage (V)');
+voltageLines=plot(axV,out.actuatorVoltages.Time,squeeze(out.actuatorVoltages.Data),'LineWidth',1.1);stylePlot(axV,'Applied motor voltages','Voltage (V)');
 axE=axes(f,'Position',[.625 .245 .345 .255]);
-plot(axE,out.positionErrorsMm.Time,squeeze(out.positionErrorsMm.Data),'LineWidth',1.3);stylePlot(axE,'Position error: goal minus camera','Error (mm)');
+errorLines=plot(axE,out.positionErrorsMm.Time,squeeze(out.positionErrorsMm.Data),'LineWidth',1.3);stylePlot(axE,'Position Error','Error (mm)');
 xlabel(axE,'Simulation time (s)');
 cursorV=xline(axV,t0,'--','Color',ink,'LineWidth',1.3,'HandleVisibility','off');
 cursorE=xline(axE,t0,'--','Color',ink,'LineWidth',1.3,'HandleVisibility','off');
 readout=uicontrol(f,'Style','text','Units','normalized','Position',[.04 .175 .92 .035], ...
  'BackgroundColor',bg,'ForegroundColor',ink,'FontSize',11,'HorizontalAlignment','left');
-playButton=uicontrol(f,'Style','pushbutton','String','Play','Units','normalized','Position',[.04 .085 .08 .05],'FontSize',11,'Callback',@toggle);
+playButton=uicontrol(f,'Style','pushbutton','String','Start','Units','normalized','Position',[.04 .085 .08 .05],'FontSize',11,'Callback',@toggle);
 uicontrol(f,'Style','pushbutton','String','Reset','Units','normalized','Position',[.13 .085 .07 .05],'FontSize',11,'Callback',@reset);
-slider=uicontrol(f,'Style','slider','Units','normalized','Position',[.225 .095 .49 .027], ...
- 'Min',t0,'Max',tf,'Value',t0,'SliderStep',[min(.01/(tf-t0),1) min(1/(tf-t0),1)],'Callback',@scrub);
-timeLabel=uicontrol(f,'Style','text','Units','normalized','Position',[.73 .09 .11 .035], ...
- 'BackgroundColor',bg,'ForegroundColor',ink,'FontSize',11);
-speedControl=uicontrol(f,'Style','popupmenu','String',{'0.25x','0.5x','1x','2x','4x'}, ...
- 'Value',3,'Units','normalized','Position',[.86 .09 .10 .04],'Callback',@changeSpeed);
-uicontrol(f,'Style','text','String','Drag the time slider to inspect a frame. Animation and both cursors share the same simulation time.', ...
- 'Units','normalized','Position',[.04 .025 .92 .03],'BackgroundColor',bg,'ForegroundColor',[.35 .39 .44],'HorizontalAlignment','left');
+uicontrol(f,'Style','text','String','Reference','Units','normalized','Position',[.225 .14 .15 .025],'BackgroundColor',bg,'HorizontalAlignment','left');
+referenceControl=uicontrol(f,'Style','popupmenu','String',modes,'Value',scenario.GoalMode, ...
+ 'Units','normalized','Position',[.225 .095 .15 .04],'FontSize',11,'Callback',@referenceChanged);
+referenceFields=gobjects(1,4);labels={'Centre X (mm)','Centre Y (mm)','Radius / half-span (mm)','Cycle period (s)'};
+ampDefault=scenario.Amplitude;if ampDefault<=0,ampDefault=.04;end
+values=[scenario.Goal*1000 ampDefault*1000 scenario.Period];
+for k=1:4
+ left=.405+(k-1)*.13;
+ uicontrol(f,'Style','text','String',labels{k},'Units','normalized','Position',[left .14 .125 .025], ...
+  'BackgroundColor',bg,'HorizontalAlignment','left','FontSize',9);
+ referenceFields(k)=uicontrol(f,'Style','edit','String',num2str(values(k),8), ...
+  'Units','normalized','Position',[left .095 .11 .04],'BackgroundColor','white','FontSize',11,'Callback',@parameterChanged,'KeyReleaseFcn',@parameterChanged);
+end
+timeLabel=uicontrol(f,'Style','text','Units','normalized','Position',[.86 .065 .11 .025], ...
+ 'BackgroundColor',bg,'ForegroundColor',ink,'FontSize',10);
+uicontrol(f,'Style','text','String','Shared X/Y gains:','Units','normalized','Position',[.04 .025 .12 .03], ...
+ 'BackgroundColor',bg,'HorizontalAlignment','left','FontSize',10);
+gainFields=gobjects(1,3);gainNames={'Kp','Ki','Kd'};
+for k=1:3
+ left=.17+(k-1)*.15;
+ uicontrol(f,'Style','text','String',gainNames{k},'Units','normalized','Position',[left .025 .03 .03],'BackgroundColor',bg,'FontSize',10);
+ gainFields(k)=uicontrol(f,'Style','edit','String',num2str(scenario.Gains(k),8),'Units','normalized', ...
+  'Position',[left+.035 .025 .095 .035],'BackgroundColor','white','FontSize',11,'Tag',['Gain' gainNames{k}],'Callback',@parameterChanged,'KeyReleaseFcn',@parameterChanged);
+end
+rerunButton=uicontrol(f,'Style','pushbutton','String','Run again','Units','normalized','Position',[.64 .022 .11 .042], ...
+ 'FontSize',11,'FontWeight','bold','Callback',@runAgain);
+statusLabel=uicontrol(f,'Style','text','String','Choose a reference or edit gains, then Run again.', ...
+ 'Units','normalized','Position',[.765 .014 .21 .05],'BackgroundColor',bg,'ForegroundColor',[.35 .39 .44],'FontSize',9);
+busy=false;syncReferenceControls();
+normalRunColor=get(rerunButton,'BackgroundColor');pendingRunColor=[.78 .94 .78];
+appliedParameters=parameterValues();
 playback=timer('ExecutionMode','fixedSpacing','Period',.04,'BusyMode','drop','TimerFcn',@tick);
 set(f,'DeleteFcn',@disposeTimer);
 app=struct('Figure',f,'seek',@seek,'play',@startPlayback,'pause',@pausePlayback, ...
+ 'rerun',@runAgain,'results',@currentResults,'GainFields',gainFields,'RunButton',rerunButton, ...
+ 'ReferenceControl',referenceControl,'ReferenceFields',referenceFields, ...
  'close',@()delete(f),'time',@currentTime,'Timer',playback,'VoltageAxes',axV,'ErrorAxes',axE);
 setappdata(f,'BallBalancerDashboard',app);render();
 
+ function value=currentResults
+  value=out;
+ end
  function value=currentTime
   value=clockTime;
+ end
+ function runAgain(varargin)
+  if busy,return;end
+  newGains=zeros(1,3);
+  for n=1:3,newGains(n)=str2double(get(gainFields(n),'String'));end
+  if ~isreal(newGains)||any(~isfinite(newGains))
+   set(statusLabel,'String','Enter one finite real number for each gain.');return
+  end
+  request=scenario;request.Gains=newGains;request.GoalMode=get(referenceControl,'Value');
+  values=zeros(1,4);for n=1:4,values(n)=str2double(get(referenceFields(n),'String'));end
+  request.Goal=values(1:2)/1000;request.Amplitude=values(3)/1000;request.Period=values(4);
+  if request.GoalMode==1,request.Amplitude=0;request.Period=scenario.Period;end
+  try,ball_balancer_validate_goal(request.GoalMode,request.Goal,request.Amplitude,request.Period);
+  catch ex,set(statusLabel,'String',ex.message);return;end
+  request.Duration=tf;if request.GoalMode~=1,request.Duration=max(tf,request.Period);end
+  pausePlayback();busy=true;
+  controls=controlsForRun();
+  set(controls,'Enable','off');set(statusLabel,'String','Simulating with new gains...');drawnow;
+  finish=onCleanup(@finishRun); %#ok<NASGU>
+  try
+   next=launch_ball_balancer('rerun',request);
+   if ~isgraphics(f),return;end
+   out=next;scenario=out.runScenario;t0=out.ballX.Time(1);tf=out.ballX.Time(end);
+   clockTime=t0;anchorTime=t0;modeName=modes{scenario.GoalMode};
+   pathTime=linspace(0,scenario.Period,180);pathXY=ball_balancer_goal(pathTime,scenario);
+   data=squeeze(out.actuatorVoltages.Data);
+   for n=1:2,set(voltageLines(n),'XData',out.actuatorVoltages.Time,'YData',data(:,n));end
+   data=squeeze(out.positionErrorsMm.Data);
+   for n=1:2,set(errorLines(n),'XData',out.positionErrorsMm.Time,'YData',data(:,n));end
+   set(axV,'XLim',[t0 tf],'YLimMode','auto');set(axE,'XLim',[t0 tf],'YLimMode','auto');
+   set(summaryLabel,'String',sprintf('%s | Shared PID: Kp %.4g   Ki %.4g   Kd %.4g | Goal: X %.1f mm, Y %.1f mm',modeName,scenario.Gains,1000*scenario.Goal));
+   set(statusLabel,'String','New trial ready. Press Start to view the response.');render();
+   appliedParameters=parameterValues();set(rerunButton,'BackgroundColor',normalRunColor);
+  catch ex
+   if isgraphics(f),set(statusLabel,'String',['Run failed: ' ex.message]);end
+   warning('BallBalancer:Rerun','%s',ex.message);
+  end
+ end
+ function finishRun
+  busy=false;
+  if isgraphics(f),set(controlsForRun(),'Enable','on');syncReferenceControls();end
+ end
+ function handles=controlsForRun
+  handles=[gainFields playButton referenceControl referenceFields rerunButton];handles=handles(isgraphics(handles));
+ end
+ function referenceChanged(~,~)
+  syncReferenceControls();
+  if get(referenceControl,'Value')~=1
+   centre=zeros(1,2);for n=1:2,centre(n)=str2double(get(referenceFields(n),'String'))/1000;end
+   margin=min(.1175-abs(centre));amp=str2double(get(referenceFields(3),'String'))/1000;
+   if isfinite(margin)&&margin>0&&isfinite(amp)&&amp>margin
+    set(referenceFields(3),'String',num2str(.9*margin*1000,8));
+   end
+  end
+  parameterChanged();
+ end
+ function values=parameterValues
+  values=zeros(1,8);
+  for n=1:3,values(n)=str2double(get(gainFields(n),'String'));end
+  values(4)=get(referenceControl,'Value');
+  for n=1:4,values(n+4)=str2double(get(referenceFields(n),'String'));end
+ end
+ function parameterChanged(varargin)
+  if busy,return;end
+  if ~isequaln(parameterValues(),appliedParameters)
+   set(rerunButton,'BackgroundColor',pendingRunColor);
+   set(statusLabel,'String','Parameters changed. Choose Run again to apply them.');
+  else
+   set(rerunButton,'BackgroundColor',normalRunColor);
+   set(statusLabel,'String','Settings match the displayed trial.');
+  end
+ end
+ function syncReferenceControls
+  if get(referenceControl,'Value')==1,set(referenceFields(3:4),'Enable','off');
+  else,set(referenceFields(3:4),'Enable','on');end
  end
  function stylePlot(ax,caption,label)
   colororder(ax,[blue;orange]);grid(ax,'on');box(ax,'off');xlim(ax,[t0 tf]);
@@ -265,39 +374,38 @@ setappdata(f,'BallBalancerDashboard',app);render();
   targetXY=ball_balancer_goal(clockTime,scenario);
   target=pivot+R*[targetXY(:);.0045];
   pathWorld=pivot+R*[pathXY.';.0045*ones(1,size(pathXY,1))];
-  if scenario.GoalMode~=1,set(goalPath,'XData',pathWorld(1,:),'YData',pathWorld(2,:),'ZData',pathWorld(3,:));end
+  if scenario.GoalMode~=1
+   set(goalPath,'Visible','on','XData',pathWorld(1,:),'YData',pathWorld(2,:),'ZData',pathWorld(3,:));
+  else,set(goalPath,'Visible','off');end
   set(goal,'XData',target(1),'YData',target(2),'ZData',target(3));
-  cursorV.Value=clockTime;cursorE.Value=clockTime;set(slider,'Value',clockTime);
+  cursorV.Value=clockTime;cursorE.Value=clockTime;
   set(timeLabel,'String',sprintf('%.2f / %.2f s',clockTime,tf));
   volts=at(out.actuatorVoltages,clockTime,'previous');err=at(out.positionErrorsMm,clockTime,'previous');
   set(readout,'String',sprintf('t = %.2f s     |     Voltage X %+.3f V, Y %+.3f V     |     Error X %+.2f mm, Y %+.2f mm',clockTime,volts(1),volts(2),err(1),err(2)));
   drawnow limitrate;
  end
  function tick(~,~)
-  clockTime=min(tf,anchorTime+speed*toc(wall));render();
+  clockTime=min(tf,anchorTime+toc(wall));render();
   if clockTime>=tf,pausePlayback();end
  end
  function startPlayback(varargin)
-  if ~isgraphics(f),return;end
+  if ~isgraphics(f)||busy,return;end
   if clockTime>=tf,clockTime=t0;end
   anchorTime=clockTime;wall=tic;playing=true;set(playButton,'String','Pause');
   if strcmp(playback.Running,'off'),start(playback);end
  end
  function pausePlayback(varargin)
   if isvalid(playback)&&strcmp(playback.Running,'on'),stop(playback);end
-  playing=false;if isgraphics(playButton),set(playButton,'String','Play');end
+  playing=false;if isgraphics(playButton),set(playButton,'String','Start');end
  end
  function toggle(~,~)
   if playing,pausePlayback();else,startPlayback();end
  end
  function seek(t)
+  if busy,return;end
   validateattributes(t,{'numeric'},{'scalar','real','finite'});pausePlayback();clockTime=max(t0,min(tf,t));render();
  end
- function scrub(~,~),seek(get(slider,'Value'));end
  function reset(~,~),seek(t0);end
- function changeSpeed(~,~)
-  values=[.25 .5 1 2 4];speed=values(get(speedControl,'Value'));anchorTime=clockTime;wall=tic;
- end
  function closeApp(~,~),delete(f);end
  function disposeTimer(~,~)
   if isvalid(playback),stop(playback);delete(playback);end
