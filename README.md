@@ -156,8 +156,8 @@ The physical gimbal rotation is
 
 $$
 R=R_y(\alpha_x)R_x(-\alpha_y),\qquad
-\mathbf p_C=\begin{bmatrix}0\\0\\Z_0\end{bmatrix}
-+R\begin{bmatrix}x\\y\\z_p\end{bmatrix}.
+\mathbf p_C=\begin{bmatrix}0 \\ 0 \\ Z_0 \end{bmatrix}
++R\begin{bmatrix} x \\ y \\ z_p \end{bmatrix}.
 $$
 
 Here $R_x,R_y$ are standard right-handed rotation matrices and $\mathbf p_C$ is the ball-centre world position. The negative sign on the second gimbal implements the positive-downhill $y$ convention. Simscape solves the physical motion; the dashboard reconstructs this same pose from the logged signals.
