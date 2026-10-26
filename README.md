@@ -156,8 +156,8 @@ The physical gimbal rotation is
 
 $$
 R=R_y(\alpha_x)R_x(-\alpha_y),\qquad
-\mathbf p_C=\begin{bmatrix}0 \\ 0 \\ Z_0 \end{bmatrix}
-+R\begin{bmatrix} x \\ y \\ z_p \end{bmatrix}.
+\mathbf p_C=\begin{bmatrix}0 \\ 0 \\ Z_0 \end{bmatrix}^T
++R\begin{bmatrix} x \\ y \\ z_p \end{bmatrix}^T.
 $$
 
 Here $R_x,R_y$ are standard right-handed rotation matrices and $\mathbf p_C$ is the ball-centre world position. The negative sign on the second gimbal implements the positive-downhill $y$ convention. Simscape solves the physical motion; the dashboard reconstructs this same pose from the logged signals.
@@ -270,7 +270,7 @@ For either coordinate $q\in\{x,y\}$, let $q_r$ be its reference and $q_m$ the sa
 $$
 e=q_r-q_m,\qquad
 u=K_p e+I-d_D,\qquad
-\alpha_r=\operatorname{sat}_{[-\alpha_{\max},\alpha_{\max}]}(u),
+\alpha_r=\textbf{sat}_{[-\alpha_{\max},\alpha_{\max}]}(u),
 $$
 
 $$
@@ -508,6 +508,6 @@ grid on;
 
 ## 8. Interpretation and limitations
 
-This is an educational simulation, not a calibrated Quanser digital twin or a hardware controller. The linkage ratio, voltage limit, contact coefficients, and material assumptions should be identified for any real apparatus. Motion-actuated gimbals follow the servo model; the model does not close a reaction-load/current loop around a detailed electromechanical drive.
+This is an educational simulation, not a calibrated Quanser digital twin or a hardware controller. The linkage ratio, voltage limit, contact coefficients, and material assumptions should be identified for any real apparatus. Motion-actuated als follow the servo model; the model does not close a reaction-load/current loop around a detailed electromechanical drive.
 
 The 0.01-second step and softened contact trade impact accuracy for computation speed. Sample delay, derivative filtering, finite plate geometry, voltage/tilt saturation, and slip can make the physical response differ from the ideal small-angle rolling model. A bounded plotted response alone is not a proof of stability, and stable regulation at one static target does not imply zero error when tracking a moving path.
