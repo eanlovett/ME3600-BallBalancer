@@ -411,7 +411,7 @@ The model loads in the background. The launcher suppresses separate Simulink, Me
 - Click **Run again** to perform a new simulation. It restarts from the same initial ball state and refreshes the same window. The green highlight clears after success; invalid entries leave the previous result intact.
 - Click **Start** to view the new trial. During playback, the button becomes **Pause**. **Reset** returns playback to its beginning; it does not run the physics again.
 
-Playback is at 1x speed. There is no time slider or playback-speed menu. For moving goals, dashboard reruns extend the duration when needed to include at least one selected reference cycle.
+Playback is at 1x speed. For moving goals, dashboard reruns extend the duration when needed to include at least one selected reference cycle.
 
 ## 7. Function usage
 
@@ -423,7 +423,7 @@ Playback is at 1x speed. There is no time slider or playback-speed menu. For mov
 
 % Skip dialogs and use the current model scenario with explicit shared gains.
 % These example gains are illustrative, not a hardware tuning prescription.
-[out, gains, app] = launch_ball_balancer([0.39 0.098 0.435]);
+[out, gains, app] = launch_ball_balancer([kp ki kd]);
 ```
 
 For a reproducible scripted experiment, supply a scenario in **SI units**:
@@ -437,7 +437,7 @@ scenario = struct( ...
     'Period',    20, ...                    % full reference cycle [s]
     'Duration',  40);                       % simulation stop time [s]
 
-[out, gains, app] = launch_ball_balancer([0.39 0.098 0.435], scenario);
+[out, gains, app] = launch_ball_balancer([kp ki kd], scenario);
 ```
 
 `Goal` and `Initial` are required when a scenario is supplied. Optional fields default to `GoalMode=1`, `Amplitude=0.04`, and `Period=20`. If `Duration` is omitted, the model's Stop Time is used. Set the initial launch duration to at least the period if you want to see a full moving-reference cycle. Initial XY is bounded by +/-0.1175 m and clearance by 0 to 0.2 m; positive initial Z velocity points upward.
