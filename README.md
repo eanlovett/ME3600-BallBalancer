@@ -2,7 +2,7 @@
 
 An interactive MATLAB/Simulink and Simscape Multibody simulation inspired by the [Quanser 2-DOF Ball Balancer](https://www.quanser.com/products/2-dof-ball-balancer/). Students tune one shared X/Y PID controller to hold a position or track a circle or diagonal. A dashboard combines the simulated motion, applied motor voltages, and position errors.
 
-This README describes the **current two-file student version**. The mathematical model has two parts: voltage-driven servo dynamics prescribe the plate motion, and Simscape computes the free ball's motion, including contact, slip, impacts, and flight. The familiar rolling-ball equation is a useful control approximation, rather than the equation used during every phase of the 3D simulation.
+This README describes the **current two-file version**. The mathematical model has two parts: voltage-driven servo dynamics prescribe the plate motion, and Simscape computes the free ball's motion, including contact, slip, impacts, and flight. The familiar rolling-ball equation is a useful control approximation, rather than the equation used during every phase of the 3D simulation.
 
 ## 1. Files and requirements
 
@@ -10,10 +10,10 @@ Keep these two files together:
 
 | File | Purpose |
 |---|---|
-| `launch_ball_balancer.m` | Student launcher, setup dialogs, simulation helpers, and dashboard; all runtime functions are in this file. |
+| `launch_ball_balancer.m` | Launcher, setup dialogs, simulation helpers, and dashboard; all runtime functions are in this file. |
 | `ball_balancer_simscape.slx` | Physical model, controllers, reference generators, sensors, and actuator cutoff. |
 
-Requires MATLAB, Simulink, Simscape, and Simscape Multibody. Developed and tested with **R2024b**. QUARC and Control System Toolbox are not required to run this student version. The `.slx` file is already built; no builder script is needed.
+Requires MATLAB, Simulink, Simscape, and Simscape Multibody. Developed and tested with **R2024b**. 
 
 ## 2. Coordinates and physical parameters
 
@@ -263,7 +263,7 @@ This reduced equation is useful for understanding control design. It does **not*
 
 ### Shared outer position PID
 
-Both axes use the student's same $K_p,K_i,K_d$. The controller output requests plate tilt, while an inner servo produces motor voltage. Therefore the student gains are **position-to-tilt gains**, not direct position-to-voltage gains.
+Both axes use the same $K_p,K_i,K_d$. The controller output requests plate tilt, while an inner servo produces motor voltage. Therefore the gains are **position-to-tilt gains**, not direct position-to-voltage gains.
 
 For either coordinate $q\in\{x,y\}$, let $q_r$ be its reference and $q_m$ the sampled, delayed measurement. The implemented controller is
 
@@ -284,7 +284,7 @@ $$
 
 The derivative acts on measured position, with $\eta(0)=q(0)$, rather than differentiating reference steps. The tracking term unwinds the integral contribution when the requested tilt saturates. It does not provide separate tracking of inner motor-voltage saturation.
 
-| Student gain | Units |
+| Gain | Units |
 |---|---|
 | $K_p$ | $\mathrm{rad/m}$ |
 | $K_i$ | $\mathrm{rad/(m\,s)}$ |
@@ -388,7 +388,7 @@ These constraints keep the requested path inside the usable region; they do not 
 
 ## 6. Run an experiment
 
-In MATLAB, change to the folder containing the two student files and run:
+In MATLAB, change to the folder containing the two files and run:
 
 ```matlab
 [out, gains, app] = launch_ball_balancer;
