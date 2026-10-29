@@ -1,23 +1,13 @@
-function app=launch_ball_balancer_live(gains,scenario)
-% LIVE INTERACTIVE VERSION -- separate from the original student experiment.
-% app = launch_ball_balancer_live;  % goal-first setup, then live dashboard
-% app = launch_ball_balancer_live([kp ki kd],scenario); % scripted setup
-% Start/Pause advances actual Simscape physics, not a completed simulation.
-% Drag the orange ball and release to apply a short horizontal force pulse.
-% app.push([Fx Fy],duration) applies a pulse in world N and simulation seconds.
-% app.results() returns the live sampled history; app.reset() starts a new trial.
-% Requires MATLAB R2024b, Simulink, Simscape and Simscape Multibody.
-% Best-effort 1x desktop pacing; not a hard real-time hardware application.
-% Dashboard edits take effect through Run again; Reset restarts the same case.
-% Gain-only reruns reuse the compiled model. Reference changes require a rebuild.
-% Default duration is infinite. Force pulses last 0.08 s; 1 cm of arrow = 0.002 N, capped at 0.020 N.
-% Results retain the last 120 s; plots show the latest 20 s. Solver step: 0.01 s.
-% app.advance(seconds) is an unpaced diagnostic; ordinary use is Start/Pause.
-% Keep this file beside ball_balancer_live.slx. No original files are needed.
+function app=launch_ball_balancer_live(controller,scenario)
+% Keep this file beside ball_balancer_live.slx and run launch_ball_balancer_live.
+% Choose a goal, enter your transfer-function coefficients and initial settings.
+% Press Start to apply the chosen transfer-function and see the results. Edit the fields and click Run again to retry.
 mdl='ball_balancer_live';folder=fileparts(mfilename('fullpath'));
-if nargin>0&&(ischar(gains)||isstring(gains))
- if strcmp(gains,'setup'),ball_balancer_student_setup(scenario);app=[];return;end
- error('BallBalancerLive:Action','Use launch_ball_balancer_live or numeric gains and a scenario.');
+% Simulink resolves the model's string InitFcn through the MATLAB path.
+addpath(folder);
+if nargin>0&&(ischar(controller)||isstring(controller))
+ if strcmp(controller,'setup'),ball_balancer_student_setup(scenario);app=[];return;end
+ error('BallBalancerLive:Action','Use launch_ball_balancer_live or a controller coefficient structure and a scenario.');
 end
 existing=findall(0,'Type','figure','Tag','LiveBallBalancer');
 if ~isempty(existing),figure(existing(1));app=getappdata(existing(1),'LiveApp');return;end
@@ -26,14 +16,14 @@ if nargin==0
  assignin(ws,'studentPromptEnabled',true);
  try,ball_balancer_student_setup(mdl);
  catch ex,close_system(mdl,0);if strcmp(ex.identifier,'BallBalancer:Cancelled'),app=[];return;end;rethrow(ex);end
- gains=ws.getVariable('studentGains');
+ controller=struct('Numerator',ws.getVariable('studentControllerNumerator'),'Denominator',ws.getVariable('studentControllerDenominator'));
  scenario=struct('Goal',ws.getVariable('studentGoal'),'Initial',ws.getVariable('studentInitial'), ...
   'GoalMode',ws.getVariable('studentGoalMode'),'Amplitude',ws.getVariable('studentGoalAmplitude'),'Period',ws.getVariable('studentGoalPeriod'));
 elseif nargin<2
  scenario=struct('Goal',ws.getVariable('studentGoal'),'Initial',ws.getVariable('studentInitial'), ...
   'GoalMode',ws.getVariable('studentGoalMode'),'Amplitude',ws.getVariable('studentGoalAmplitude'),'Period',ws.getVariable('studentGoalPeriod'));
 end
-validateattributes(gains,{'numeric'},{'real','finite','size',[1 3]});
+controller=validateController(controller);
 if ~isfield(scenario,'GoalMode'),scenario.GoalMode=1;end
 if ~isfield(scenario,'Amplitude'),scenario.Amplitude=.04;end
 if ~isfield(scenario,'Period'),scenario.Period=20;end
@@ -43,7 +33,7 @@ ball_balancer_validate_goal(scenario.GoalMode,scenario.Goal,scenario.Amplitude,s
 validateattributes(scenario.Initial,{'numeric'},{'real','finite','size',[1 6]});
 assert(all(abs(scenario.Initial(1:2))<=.1175)&&scenario.Initial(3)>=0&&scenario.Initial(3)<=.2,'Initial XY or clearance outside plate limits.');
 validateattributes(scenario.Duration,{'numeric'},{'scalar','real','positive'});
-scenario.Gains=gains;assignin(ws,'studentPromptEnabled',false);
+scenario.Controller=controller;assignin(ws,'studentPromptEnabled',false);
 app=liveDashboard(mdl,scenario);
 end
 
@@ -92,13 +82,16 @@ for k=1:4
  fields(k)=uicontrol(f,'Style','edit','String',num2str(values(k),8),'Units','normalized','Position',[left .108 .11 .04], ...
   'BackgroundColor','white','Callback',@changed,'KeyReleaseFcn',@changed);
 end
-uicontrol(f,'Style','text','String','Shared X/Y gains:','Units','normalized','Position',[.04 .042 .12 .03],'BackgroundColor',bg,'HorizontalAlignment','left');
-gainFields=gobjects(1,3);names={'Kp','Ki','Kd'};
-for k=1:3
- left=.17+(k-1)*.15;
- uicontrol(f,'Style','text','String',names{k},'Units','normalized','Position',[left .042 .03 .03],'BackgroundColor',bg);
- gainFields(k)=uicontrol(f,'Style','edit','String',num2str(scenario.Gains(k),8),'Units','normalized', ...
-  'Position',[left+.035 .042 .095 .035],'BackgroundColor','white','Callback',@changed,'KeyReleaseFcn',@changed);
+uicontrol(f,'Style','text','String','Shared C(s): error (m) -> tilt (rad). Coefficients in descending powers of s.', ...
+ 'Units','normalized','Position',[.04 .066 .57 .024],'BackgroundColor',bg,'HorizontalAlignment','left','FontSize',9);
+controllerFields=gobjects(1,2);names={'Numerator','Denominator'};
+coefficients={scenario.Controller.Numerator,scenario.Controller.Denominator};
+for k=1:2
+ left=.04+(k-1)*.30;
+ uicontrol(f,'Style','text','String',names{k},'Units','normalized','Position',[left .026 .075 .03],'BackgroundColor',bg,'HorizontalAlignment','left');
+ controllerFields(k)=uicontrol(f,'Style','edit','String',mat2str(coefficients{k},10),'Units','normalized', ...
+  'Position',[left+.08 .027 .205 .033],'BackgroundColor','white','Callback',@changed,'KeyReleaseFcn',@changed, ...
+  'TooltipString','Finite real coefficients, e.g. [1 2 3]. Proper continuous-time C(s); denominator must be nonzero.');
 end
 runButton=uicontrol(f,'Style','pushbutton','String','Run again','Units','normalized','Position',[.64 .039 .11 .043],'FontWeight','bold','Callback',@rerun);
 normal=runButton.BackgroundColor;status=uicontrol(f,'Style','text','String','Ready. Start initializes the physical simulation.', ...
@@ -107,7 +100,7 @@ normal=runButton.BackgroundColor;status=uicontrol(f,'Style','text','String','Rea
 clockTimer=timer('ExecutionMode','singleShot','StartDelay',.005,'TimerFcn',@tick,'StopFcn',@scheduleNext);
 set(f,'DeleteFcn',@dispose);applyFieldEnables();render();
 app=struct('Figure',f,'start',@startLive,'pause',@pauseLive,'reset',@reset,'rerun',@rerun,'push',@push, ...
- 'advance',@advance,'results',@results,'time',@currentTime,'close',@closeApp,'GainFields',gainFields, ...
+ 'advance',@advance,'results',@results,'time',@currentTime,'close',@closeApp,'ControllerFields',controllerFields, ...
  'ReferenceControl',reference,'ReferenceFields',fields,'RunButton',runButton,'Timer',clockTimer,'Ball',ball,'Scene',scene);
 setappdata(f,'LiveApp',app);
 
@@ -129,10 +122,12 @@ setappdata(f,'LiveApp',app);
   Simulink.fileGenControl('set','CacheFolder',fullfile(tempdir,'BallBalancerLiveCache'),'CodeGenFolder',fullfile(tempdir,'BallBalancerLiveCode'),'createDir',true);end
   if isempty(engine)
   ws=get_param(mdl,'ModelWorkspace');assignin(ws,'studentPromptEnabled',false);
-  assignin(ws,'studentGains',scenario.Gains);assignin(ws,'studentGoal',scenario.Goal);assignin(ws,'studentInitial',scenario.Initial);
+  assignController(ws,scenario.Controller);assignin(ws,'studentGoal',scenario.Goal);assignin(ws,'studentInitial',scenario.Initial);
   assignin(ws,'studentGoalMode',scenario.GoalMode);assignin(ws,'studentGoalAmplitude',scenario.Amplitude);assignin(ws,'studentGoalPeriod',scenario.Period);
   engine=simulation(mdl);end
-  engine=setVariable(engine,'studentGains',scenario.Gains,'Workspace',mdl);
+  [A,B,C,D]=controllerRealization(scenario.Controller);
+  parameters={'studentControllerNumerator',scenario.Controller.Numerator;'studentControllerDenominator',scenario.Controller.Denominator;'studentControllerA',A;'studentControllerB',B;'studentControllerC',C;'studentControllerD',D};
+  for q=1:size(parameters,1),engine=setVariable(engine,parameters{q,1},parameters{q,2},'Workspace',mdl);end
   if strcmpi(string(engine.Status),'Inactive'),engine=setModelParameter(engine,'FastRestart','on','StopTime',num2str(scenario.Duration,17),'EnablePacing','off','SimMechanicsOpenEditorOnUpdate','off');end
   engine=setBlockParameter(engine,[mdl '/3D contact plant/Push X'],'Value','0');
   engine=setBlockParameter(engine,[mdl '/3D contact plant/Push Y'],'Value','0');
@@ -208,7 +203,10 @@ setappdata(f,'LiveApp',app);
  end
  function stopEngine
   if ~isempty(engine)
-   try,terminate(engine);catch,end
+   try
+    if ~strcmpi(string(engine.Status),'Inactive'),terminate(engine);end
+   catch
+   end
    engine=[];runtime=[];
   end
   if ~isempty(prefs)
@@ -225,19 +223,21 @@ setappdata(f,'LiveApp',app);
  end
  function rerun(varargin)
   if busy,pendingAction=@rerun;pauseLive();return;end
-  candidate=scenario;g=zeros(1,3);values=zeros(1,4);
-  for n=1:3,g(n)=str2double(gainFields(n).String);end
+  candidate=scenario;values=zeros(1,4);
   for n=1:4,values(n)=str2double(fields(n).String);end
-  candidate.Gains=g;candidate.GoalMode=reference.Value;candidate.Goal=values(1:2)/1000;
+  candidate.GoalMode=reference.Value;candidate.Goal=values(1:2)/1000;
   candidate.Amplitude=values(3)/1000;candidate.Period=values(4);
   if candidate.GoalMode==1,candidate.Amplitude=0;candidate.Period=scenario.Period;end
   try
-   validateattributes(g,{'numeric'},{'real','finite','size',[1 3]});
+   candidate.Controller=validateController(struct('Numerator',parseCoefficients(controllerFields(1).String), ...
+    'Denominator',parseCoefficients(controllerFields(2).String)));
    ball_balancer_validate_goal(candidate.GoalMode,candidate.Goal,candidate.Amplitude,candidate.Period);
   catch ex,status.String=ex.message;return;end
   pauseLive();
-  if candidate.GoalMode~=scenario.GoalMode||~isequal(candidate.Goal,scenario.Goal)||candidate.Amplitude~=scenario.Amplitude||candidate.Period~=scenario.Period,stopEngine();end
-  scenario=candidate;pathLocal=referencePath();reset();startLive();runButton.BackgroundColor=normal;
+  if max(1,numel(candidate.Controller.Denominator)-1)~=max(1,numel(scenario.Controller.Denominator)-1)||candidate.GoalMode~=scenario.GoalMode||~isequal(candidate.Goal,scenario.Goal)||candidate.Amplitude~=scenario.Amplitude||candidate.Period~=scenario.Period,stopEngine();end
+  scenario=candidate;pathLocal=referencePath();
+  controllerFields(1).String=mat2str(scenario.Controller.Numerator,10);controllerFields(2).String=mat2str(scenario.Controller.Denominator,10);
+  reset();startLive();runButton.BackgroundColor=normal;
  end
  function changed(varargin)
   applyFieldEnables();runButton.BackgroundColor=[.78 .94 .78];status.String='Settings changed. Run again starts a new trial.';
@@ -314,7 +314,8 @@ end
 
 function ball_balancer_student_setup(mdl)
 % Select task FIRST; apply all settings atomically after validation.
-ws=get_param(mdl,'ModelWorkspace');g=ws.getVariable('studentGains');
+ws=get_param(mdl,'ModelWorkspace');controller=struct('Numerator',ws.getVariable('studentControllerNumerator'), ...
+ 'Denominator',ws.getVariable('studentControllerDenominator'));
 goal=ws.getVariable('studentGoal');initial=ws.getVariable('studentInitial');
 mode=ws.getVariable('studentGoalMode');amp=ws.getVariable('studentGoalAmplitude');period=ws.getVariable('studentGoalPeriod');
 if ws.getVariable('studentPromptEnabled') && ~strcmp(get_param(mdl,'SimulationStatus'),'updating')
@@ -323,10 +324,7 @@ if ws.getVariable('studentPromptEnabled') && ~strcmp(get_param(mdl,'SimulationSt
   'InitialValue',mode,'ListSize',[320 95],'Name','Choose simulation goal');
  if ~ok,error('BallBalancer:Cancelled','Simulation cancelled; no settings were applied.');end
  mode=selection;
- g=zeros(1,3); % Fresh experiments start untuned; dashboard reruns retain edits.
- answer=askNumbers({'Shared Kp (rad/m)','Shared Ki (rad/(m*s))','Shared Kd (rad*s/m)'}, ...
-  'Shared X/Y PID gains',g);
- g=reshape(answer,1,3);
+ controller=askController(struct('Numerator',0,'Denominator',1));
  labels={'Goal X (mm, plate centre = 0)','Goal Y (mm, plate centre = 0)', ...
   'Initial ball X (mm)','Initial ball Y (mm)','Initial clearance above plate (mm)', ...
   'Initial X velocity (mm/s)','Initial Y velocity (mm/s)','Initial Z velocity (mm/s, positive up)'};
@@ -358,14 +356,15 @@ if ws.getVariable('studentPromptEnabled') && ~strcmp(get_param(mdl,'SimulationSt
  end
 end
 ball_balancer_validate_goal(mode,goal,amp,period);
-validateattributes(g,{'numeric'},{'real','finite','size',[1 3]});
+controller=validateController(controller);
 validateattributes(goal,{'numeric'},{'real','finite','size',[1 2]});
 validateattributes(initial,{'numeric'},{'real','finite','size',[1 6]});
 assert(all(abs(goal)<=.1175)&&all(abs(initial(1:2))<=.1175)&&initial(3)>=0&&initial(3)<=.2, ...
  'BallBalancer:Scenario','Goal/initial XY must fit the ball on the plate; clearance must be 0 to 0.2 m.');
 assignin(ws,'studentGoalMode',mode);assignin(ws,'studentGoalAmplitude',amp);assignin(ws,'studentGoalPeriod',period);
-assignin(ws,'studentGains',g);assignin(ws,'studentGoal',goal);assignin(ws,'studentInitial',initial);
-fprintf('\nShared PID [Kp Ki Kd] = [%.5g %.5g %.5g]\nGoal = [%.1f %.1f] mm\n',g,goal*1000);
+assignController(ws,controller);assignin(ws,'studentGoal',goal);assignin(ws,'studentInitial',initial);
+fprintf('\nShared controller C(s): numerator %s / denominator %s\n',mat2str(controller.Numerator),mat2str(controller.Denominator));
+fprintf('Goal = [%.1f %.1f] mm\n',goal*1000);
 fprintf('Initial [x y clearance vx vy vz] = [%g %g %g %g %g %g] in SI units\n',initial);
 end
 function values=askNumbers(labels,title,defaults)
@@ -400,4 +399,59 @@ phase=2*pi*t/scenario.Period;
 if scenario.GoalMode==2,xy=xy+scenario.Amplitude*[cos(phase) sin(phase)];
 elseif scenario.GoalMode==3,xy=xy+scenario.Amplitude*[sin(phase) sin(phase)];
 else,error('BallBalancer:Scenario','Unknown goal mode.');end
+end
+
+function controller=askController(controller)
+defaults={mat2str(controller.Numerator),mat2str(controller.Denominator)};
+while true
+ answer=inputdlg({'Numerator coefficients (descending powers of s)','Denominator coefficients (descending powers of s)'}, ...
+  'Shared X/Y C(s): error (m) to desired tilt (rad)',[1 65],defaults);
+ if isempty(answer),error('BallBalancer:Cancelled','Simulation cancelled; no settings were applied.');end
+ try
+  controller=validateController(struct('Numerator',parseCoefficients(answer{1}),'Denominator',parseCoefficients(answer{2})));return
+ catch ex,uiwait(errordlg(ex.message,'Check your controller','modal'));defaults=answer;end
+end
+end
+
+function coefficients=parseCoefficients(text)
+% Parse numeric literals only; student input must never execute MATLAB code.
+text=strtrim(char(text));
+if startsWith(text,'[')&&endsWith(text,']'),text=strtrim(text(2:end-1));end
+pattern='^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$';
+tokens=regexp(text,'[\s,]+','split');
+assert(~isempty(text)&&all(~cellfun('isempty',regexp(tokens,pattern,'once'))), ...
+ 'BallBalancer:Controller','Enter numeric coefficients such as [1 2 3], using spaces or commas. Expressions and commands are not accepted.');
+coefficients=cellfun(@str2double,tokens);
+assert(all(isfinite(coefficients)),'BallBalancer:Controller','Controller coefficients must be finite real numbers.');
+end
+
+function controller=validateController(controller)
+assert(isstruct(controller)&&isscalar(controller)&&isfield(controller,'Numerator')&&isfield(controller,'Denominator'), ...
+ 'BallBalancer:Controller','Provide struct(''Numerator'', [...], ''Denominator'', [...]) for a continuous-time C(s).');
+n=controller.Numerator;d=controller.Denominator;
+validateattributes(n,{'numeric'},{'vector','real','finite','nonempty'});
+validateattributes(d,{'numeric'},{'vector','real','finite','nonempty'});
+n=full(double(n(:).'));d=full(double(d(:).'));
+first=find(d~=0,1);assert(~isempty(first),'BallBalancer:Controller','The denominator cannot be all zeros.');d=d(first:end);
+first=find(n~=0,1);if isempty(first),n=0;else,n=n(first:end);end
+assert(numel(n)<=numel(d),'BallBalancer:Controller', ...
+ 'C(s) must be proper: numerator degree cannot exceed denominator degree. Add a derivative filter for an ideal PID.');
+n=n/d(1);d=d/d(1);assert(all(isfinite([n d])),'BallBalancer:Controller','Coefficient normalization overflowed. Rescale the coefficients.');
+controller=struct('Numerator',n,'Denominator',d);
+controllerRealization(controller);
+end
+
+function [A,B,C,D]=controllerRealization(controller)
+% Separate feedthrough keeps zero/nonzero numerators tunable in Fast Restart.
+a=controller.Denominator;n=numel(a)-1;
+b=[zeros(1,numel(a)-numel(controller.Numerator)) controller.Numerator];D=b(1);
+if n==0,A=-1;B=0;C=0;return;end
+A=[-a(2:end);eye(n-1) zeros(n-1,1)];B=[1;zeros(n-1,1)];C=b(2:end)-D*a(2:end);
+assert(all(isfinite([A(:);B(:);C(:);D])),'BallBalancer:Controller','Controller realization overflowed. Rescale the coefficients.');
+end
+
+function assignController(ws,controller)
+[A,B,C,D]=controllerRealization(controller);
+assignin(ws,'studentControllerNumerator',controller.Numerator);assignin(ws,'studentControllerDenominator',controller.Denominator);
+assignin(ws,'studentControllerA',A);assignin(ws,'studentControllerB',B);assignin(ws,'studentControllerC',C);assignin(ws,'studentControllerD',D);
 end

@@ -1,21 +1,7 @@
 function [out, gains, dashboard] = launch_ball_balancer(gains, scenario)
-% BALL BALANCER — student launcher (MATLAB R2024b + Simulink + Simscape Multibody).
-% Keep this file beside ball_balancer_simscape.slx. No installation is needed.
-% Run:  launch_ball_balancer
-% First choose static, circle, or diagonal; then enter gains and initial state.
-% New interactive experiments start with Kp = Ki = Kd = 0.
-% The model runs in the background; only prompts and the dashboard are shown.
-% The dashboard includes editable shared gains and Run again for repeated trials.
-% app.results() returns the latest trial; the original out remains a snapshot.
-%
-% Optional: [out,gains,app] = launch_ball_balancer([0.39 0.098 0.435]);
-% Replay:   [~,~,app] = launch_ball_balancer('replay',out);
-% Scripted scenarios use SI units and fields Goal, Initial, GoalMode,
-% Amplitude and Period; Initial = [x y clearance vx vy vz].
-% GoalMode: 1=static, 2=circle, 3=diagonal. Amplitude is radius or per-axis
-% half-span. Period is a full cycle in seconds. The fixed step is 0.01 s.
-% Motor voltages latch off within one 0.01 s step after ball world Z < 0.
-% A new trial resets this cutoff. All runtime functions are included below.
+% Keep this file beside ball_balancer_simscape.slx and run launch_ball_balancer.
+% Choose a goal and enter your settings, then press Start to view the result.
+% Start trying shit: edit the fields and click Run again to try another trial.
 makeDashboard=true;
 if nargin>0 && (ischar(gains)||isstring(gains))
  action=char(gains);
