@@ -23,12 +23,3 @@ launch_ball_balancer_live
 
 The denominator must be nonzero, and the numerator degree cannot exceed the denominator degree. Entries must contain finite real numbers. Cancel a setup dialog to cancel the launch.
 
-## Original version
-
-Keep `launch_ball_balancer.m` and `ball_balancer_simscape.slx` together. From their folder, run:
-
-```matlab
-launch_ball_balancer
-```
-
-Enter your settings in the prompts. Use **Start** to view the result, then change settings and choose **Run again** to try another trial.
