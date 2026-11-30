@@ -31,7 +31,7 @@ if ~isfield(scenario,'GoalMode'),scenario.GoalMode=1;end
 if ~isfield(scenario,'Amplitude'),scenario.Amplitude=.04;end
 if ~isfield(scenario,'Period'),scenario.Period=20;end
 if ~isfield(scenario,'Duration'),scenario.Duration=inf;end
-scenario=fixedScenario(scenario);
+scenario=fixedScenario(scenario);scenario.Initial=randomInitial();
 ball_balancer_validate_goal(scenario.GoalMode,scenario.Goal,scenario.Amplitude,scenario.Period);
 validateattributes(scenario.Initial,{'numeric'},{'real','finite','size',[1 6]});
 assert(all(abs(scenario.Initial(1:2))<=.1175)&&scenario.Initial(3)>=0&&scenario.Initial(3)<=.2,'Initial XY or clearance outside plate limits.');
@@ -220,7 +220,7 @@ setappdata(f,'LiveApp',app);
  function reset(varargin)
   if busy,pendingAction=@reset;pauseLive();return;end
   pauseLive();
-  if ~isempty(engine),stop(engine);runtime=[];end
+  stopEngine();scenario.Initial=randomInitial();
   completed=false;t=0;lastPlotWall=-inf;lastAxesTime=20;set(axV,'XLim',[0 20]);set(axE,'XLim',[0 20]);history=zeros(0,16);pulse=[0 0];pulseEnd=-inf;
   state=zeros(1,16);state(1:3)=[scenario.Initial(1:2) .024+scenario.Initial(3)];state(10:11)=ball_balancer_goal(0,scenario);state(12)=.224+scenario.Initial(3);state(13)=1;
   errorLabel.String='';status.String='Reset.';render();
@@ -339,7 +339,7 @@ if ws.getVariable('studentPromptEnabled') && ~strcmp(get_param(mdl,'SimulationSt
  controller=askController(struct('Numerator',0,'Denominator',1),'Ball Balancer Controller');
 
 end
-fixed=fixedScenario(struct('GoalMode',mode));goal=fixed.Goal;amp=fixed.Amplitude;period=fixed.Period;initial=fixed.Initial;
+fixed=fixedScenario(struct('GoalMode',mode));goal=fixed.Goal;amp=fixed.Amplitude;period=fixed.Period;initial(4:6)=0;
 ball_balancer_validate_goal(mode,goal,amp,period);
 controller=validateController(controller);
 validateattributes(goal,{'numeric'},{'real','finite','size',[1 2]});
@@ -444,7 +444,7 @@ assignin(ws,'studentServoA',A);assignin(ws,'studentServoB',B);assignin(ws,'stude
 end
 
 function scenario=fixedScenario(scenario)
-scenario.Goal=[0 0];scenario.Initial=[.03 0 .02 0 0 0];scenario.Period=10;scenario.Amplitude=.085;
+scenario.Goal=[0 0];scenario.Period=10;scenario.Amplitude=.085;
 if scenario.GoalMode==1,scenario.Amplitude=0;end
 end
 
@@ -470,4 +470,9 @@ end
 
 function acceptControllerDialog(d,entries)
 d.UserData={entries(1).String,entries(2).String};uiresume(d);
+end
+
+function initial=randomInitial
+% Keep the entire ball within the plate's usable starting region.
+initial=[.2*rand(1,2)-.1 .02 0 0 0];
 end
